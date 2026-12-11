@@ -25,9 +25,11 @@ export interface MacroRadarEntidade {
   auto_anterior: number;
   auto_atual: number;
   auto_diff: number;
+  pos_auto?: number;
   cad_anterior: number;
   cad_atual: number;
   cad_diff: number;
+  pos_cad?: number;
 }
 
 export function useSupabaseMacros(

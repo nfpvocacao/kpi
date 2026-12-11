@@ -112,13 +112,20 @@ export const TabMacros: React.FC<TabMacrosProps> = ({
   }, [mercadoAnos, anoAtual, anoAnterior]);
 
   const radarOrdenado = useMemo(() => {
-    return [...radarEntidades]
-      .sort((a, b) =>
-        radarModalidade === 'AUTOMATIZADO'
-          ? Number(b.auto_diff) - Number(a.auto_diff)
-          : Number(b.cad_diff) - Number(a.cad_diff)
-      )
-      .slice(0, 12);
+    const sorted = [...radarEntidades].sort((a, b) =>
+      radarModalidade === 'AUTOMATIZADO'
+        ? Number(b.auto_diff) - Number(a.auto_diff)
+        : Number(b.cad_diff) - Number(a.cad_diff)
+    );
+    const top12 = sorted.slice(0, 12);
+    const vocacaoInTop = top12.some(item => item.chave_cnpj.startsWith('61750246'));
+    if (vocacaoInTop) return top12;
+
+    const vocacaoRow = sorted.find(item => item.chave_cnpj.startsWith('61750246'));
+    if (vocacaoRow) {
+      return [...top12.slice(0, 11), vocacaoRow];
+    }
+    return top12;
   }, [radarEntidades, radarModalidade]);
 
   const simReceitaMensal = simAutomatizados * simRetorno;
@@ -328,6 +335,7 @@ export const TabMacros: React.FC<TabMacrosProps> = ({
             <table className="w-full text-xs text-left">
               <thead className="text-slate-500 border-b border-slate-200">
                 <tr>
+                  <th className="py-2 w-10">#</th>
                   <th className="py-2">Entidade</th>
                   <th className="py-2 text-right">{anoAnterior}</th>
                   <th className="py-2 text-right">{anoAtual}</th>
@@ -335,14 +343,16 @@ export const TabMacros: React.FC<TabMacrosProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {radarOrdenado.map(item => {
+                {radarOrdenado.map((item, idx) => {
                   const ant = radarModalidade === 'AUTOMATIZADO' ? Number(item.auto_anterior) : Number(item.cad_anterior);
                   const atu = radarModalidade === 'AUTOMATIZADO' ? Number(item.auto_atual) : Number(item.cad_atual);
                   const dif = radarModalidade === 'AUTOMATIZADO' ? Number(item.auto_diff) : Number(item.cad_diff);
+                  const pos = radarModalidade === 'AUTOMATIZADO' ? (item.pos_auto || idx + 1) : (item.pos_cad || idx + 1);
                   const isVocacao = item.chave_cnpj.startsWith('61750246');
                   return (
                     <tr key={item.chave_cnpj} className={isVocacao ? 'bg-cyan-50/70 font-semibold' : ''}>
-                      <td className="py-2 pr-2 truncate max-w-[200px]" title={item.razao_social}>{item.razao_social}</td>
+                      <td className="py-2 pr-2 text-slate-500 font-semibold">{pos}º</td>
+                      <td className="py-2 pr-2 truncate max-w-[180px]" title={item.razao_social}>{item.razao_social}</td>
                       <td className="py-2 text-right text-slate-500">{formatarMoeda(ant)}</td>
                       <td className="py-2 text-right text-slate-800">{formatarMoeda(atu)}</td>
                       <td className={`py-2 text-right font-bold ${dif >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
