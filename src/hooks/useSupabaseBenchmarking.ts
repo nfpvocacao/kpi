@@ -33,6 +33,9 @@ export interface BenchmarkingMetrics {
   entities: EntidadeBenchmarking[];
 }
 
+// Cache em memória para evitar baixar 14.115+ entidades a cada troca de filtro
+let cachedEntidadesMap: Map<string, { razao_social: string; municipio: string; area_atuacao: string }> | null = null;
+
 export function useSupabaseBenchmarking(selectedYears: number[] = [2025], selectedMonths: number[] = [12]) {
   const [data, setData] = useState<BenchmarkingMetrics | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -46,41 +49,46 @@ export function useSupabaseBenchmarking(selectedYears: number[] = [2025], select
 
         const cnpjVocacaoClean = '61750246000175';
 
-        // 1. Buscar TODAS as 14.115+ entidades cadastradas na Supabase com paginação completa
-        let entListAll: any[] = [];
-        let entPage = 0;
-        const entPageSize = 1000;
-        let entHasMore = true;
+        // 1. Usar cache de entidades se já carregado; caso contrário buscar com paginação
+        if (!cachedEntidadesMap) {
+          let entListAll: any[] = [];
+          let entPage = 0;
+          const entPageSize = 1000;
+          let entHasMore = true;
 
-        while (entHasMore && entPage < 20) {
-          const { data: entPageData, error: entErr } = await supabase
-            .from('entidades')
-            .select('cnpj, razao_social, municipio, area_atuacao')
-            .range(entPage * entPageSize, (entPage + 1) * entPageSize - 1);
+          while (entHasMore && entPage < 20) {
+            const { data: entPageData, error: entErr } = await supabase
+              .from('entidades')
+              .select('cnpj, razao_social, municipio, area_atuacao')
+              .range(entPage * entPageSize, (entPage + 1) * entPageSize - 1);
 
-          if (entErr) {
-            console.error('Erro na paginação de entidades:', entErr);
-            break;
+            if (entErr) {
+              console.error('Erro na paginação de entidades:', entErr);
+              break;
+            }
+
+            if (entPageData && entPageData.length > 0) {
+              entListAll = entListAll.concat(entPageData);
+              if (entPageData.length < entPageSize) entHasMore = false;
+              entPage++;
+            } else {
+              entHasMore = false;
+            }
           }
 
-          if (entPageData && entPageData.length > 0) {
-            entListAll = entListAll.concat(entPageData);
-            if (entPageData.length < entPageSize) entHasMore = false;
-            entPage++;
-          } else {
-            entHasMore = false;
-          }
+          const map = new Map<string, { razao_social: string; municipio: string; area_atuacao: string }>();
+          entListAll.forEach((e: any) => {
+            const clean = String(e.cnpj || '').replace(/\D/g, '').padStart(14, '0');
+            map.set(clean, {
+              razao_social: e.razao_social || '',
+              municipio: e.municipio || '',
+              area_atuacao: e.area_atuacao || ''
+            });
+          });
+          cachedEntidadesMap = map;
         }
 
-        const entMap = new Map<string, { razao_social: string; municipio: string; area_atuacao: string }>();
-        entListAll.forEach((e: any) => {
-          const clean = String(e.cnpj || '').replace(/\D/g, '').padStart(14, '0');
-          entMap.set(clean, {
-            razao_social: e.razao_social || '',
-            municipio: e.municipio || '',
-            area_atuacao: e.area_atuacao || ''
-          });
-        });
+        const entMap = cachedEntidadesMap;
 
         // 2. Calcular ano_mes do filtro global
         const validAnoMesList: number[] = [];
