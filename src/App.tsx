@@ -15,6 +15,7 @@ import { TabDoadoresAutomaticos } from './components/tabs/TabDoadoresAutomaticos
 import { TabCampanhas } from './components/tabs/TabCampanhas';
 import { TabQrCodeEventos } from './components/tabs/TabQrCodeEventos';
 import { TabBenchmarking } from './components/tabs/TabBenchmarking';
+import { TabMacros } from './components/tabs/TabMacros';
 import { TabApresentacao } from './components/tabs/TabApresentacao';
 import { TabDevDocs } from './components/tabs/TabDevDocs';
 import { DatabaseStatusModal } from './components/DatabaseStatusModal';
@@ -263,6 +264,13 @@ export default function App() {
 
         {activeTab === 'benchmarking' && (
           <TabBenchmarking 
+            selectedYears={periodFilter.years}
+            selectedMonths={periodFilter.months}
+          />
+        )}
+
+        {activeTab === 'macros' && (
+          <TabMacros
             selectedYears={periodFilter.years}
             selectedMonths={periodFilter.months}
           />

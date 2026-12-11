@@ -12,11 +12,12 @@ import {
   QrCode, 
   Menu, 
   X,
-  ChevronRight
+  ChevronRight,
+  Globe2
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
-export type TabId = 'desempenho' | 'empresas' | 'mapa' | 'comissoes' | 'doadores' | 'automaticos' | 'campanhas' | 'qrcode' | 'benchmarking' | 'apresentacao' | 'dev';
+export type TabId = 'desempenho' | 'empresas' | 'mapa' | 'comissoes' | 'doadores' | 'automaticos' | 'campanhas' | 'qrcode' | 'benchmarking' | 'macros' | 'apresentacao' | 'dev';
 
 interface NavigationTabsProps {
   activeTab: TabId;
@@ -108,6 +109,14 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
       icon: Target,
       badgeText: null,
       badgeColor: ''
+    },
+    {
+      id: 'macros' as TabId,
+      label: 'Macros',
+      fullTitle: 'Visão Macro Estadual & Simulador',
+      icon: Globe2,
+      badgeText: 'Novo',
+      badgeColor: 'bg-cyan-500 text-white'
     },
     {
       id: 'apresentacao' as TabId,
