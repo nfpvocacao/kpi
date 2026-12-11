@@ -93,36 +93,16 @@ export function useSupabaseBenchmarking(selectedYears: number[] = [2025], select
           });
         });
 
-        // 3. Buscar doações de historico_detalhado com paginação completa (até 200.000 linhas por período)
-        let query = supabase
-          .from('historico_detalhado')
-          .select('*')
-          .order('ano_mes', { ascending: true })
-          .order('cnpj', { ascending: true });
+        // 3. Buscar doações agregadas via RPC rápida (1 única chamada no PostgreSQL)
+        const { data: rpcRows, error: rpcErr } = await supabase.rpc('get_benchmarking_ranking', {
+          p_ano_mes: validAnoMesList
+        });
 
-        if (validAnoMesList.length > 0) {
-          query = query.in('ano_mes', validAnoMesList);
+        if (rpcErr) {
+          console.error('Erro na RPC get_benchmarking_ranking:', rpcErr);
         }
 
-        let allRows: any[] = [];
-        let page = 0;
-        const pageSize = 1000;
-        let hasMore = true;
-
-        while (hasMore && page < 200) {
-          const { data: pageData, error: pageErr } = await query.range(page * pageSize, (page + 1) * pageSize - 1);
-          if (pageErr) {
-            console.error('Erro na paginação de historico_detalhado:', pageErr);
-            break;
-          }
-          if (pageData && pageData.length > 0) {
-            allRows = allRows.concat(pageData);
-            if (pageData.length < pageSize) hasMore = false;
-            page++;
-          } else {
-            hasMore = false;
-          }
-        }
+        const allRows: any[] = (rpcRows as any[]) || [];
 
         const totalsMap: Record<string, {
           credConsumoProprio: number;

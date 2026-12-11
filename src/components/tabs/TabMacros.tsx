@@ -33,6 +33,7 @@ export const TabMacros: React.FC<TabMacrosProps> = ({
 }) => {
   const [agruparRaiz, setAgruparRaiz] = useState<boolean>(true);
   const [radarModalidade, setRadarModalidade] = useState<'AUTOMATIZADO' | 'CADASTRO'>('AUTOMATIZADO');
+  const [radarOrdem, setRadarOrdem] = useState<'GANHO' | 'VALOR'>('GANHO');
 
   // Simulador de Escala
   const [simAutomatizados, setSimAutomatizados] = useState<number>(6900);
@@ -112,11 +113,16 @@ export const TabMacros: React.FC<TabMacrosProps> = ({
   }, [mercadoAnos, anoAtual, anoAnterior]);
 
   const radarOrdenado = useMemo(() => {
-    const sorted = [...radarEntidades].sort((a, b) =>
-      radarModalidade === 'AUTOMATIZADO'
+    const sorted = [...radarEntidades].sort((a, b) => {
+      if (radarOrdem === 'VALOR') {
+        return radarModalidade === 'AUTOMATIZADO'
+          ? Number(b.auto_atual) - Number(a.auto_atual)
+          : Number(b.cad_atual) - Number(a.cad_atual);
+      }
+      return radarModalidade === 'AUTOMATIZADO'
         ? Number(b.auto_diff) - Number(a.auto_diff)
-        : Number(b.cad_diff) - Number(a.cad_diff)
-    );
+        : Number(b.cad_diff) - Number(a.cad_diff);
+    });
     const top12 = sorted.slice(0, 12);
     const vocacaoInTop = top12.some(item => item.chave_cnpj.startsWith('61750246'));
     if (vocacaoInTop) return top12;
@@ -126,7 +132,7 @@ export const TabMacros: React.FC<TabMacrosProps> = ({
       return [...top12.slice(0, 11), vocacaoRow];
     }
     return top12;
-  }, [radarEntidades, radarModalidade]);
+  }, [radarEntidades, radarModalidade, radarOrdem]);
 
   const simReceitaMensal = simAutomatizados * simRetorno;
   const simReceitaAnual = simReceitaMensal * 12;
@@ -321,6 +327,14 @@ export const TabMacros: React.FC<TabMacrosProps> = ({
                 {agruparRaiz ? 'Raiz CNPJ (8d)' : 'CNPJ (14d)'}
               </button>
               <select
+                value={radarOrdem}
+                onChange={e => setRadarOrdem(e.target.value as 'GANHO' | 'VALOR')}
+                className="text-xs px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium"
+              >
+                <option value="GANHO">Ordenar: Maior Ganho</option>
+                <option value="VALOR">Ordenar: Valor {anoAtual}</option>
+              </select>
+              <select
                 value={radarModalidade}
                 onChange={e => setRadarModalidade(e.target.value as 'AUTOMATIZADO' | 'CADASTRO')}
                 className="text-xs px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium"
@@ -347,7 +361,10 @@ export const TabMacros: React.FC<TabMacrosProps> = ({
                   const ant = radarModalidade === 'AUTOMATIZADO' ? Number(item.auto_anterior) : Number(item.cad_anterior);
                   const atu = radarModalidade === 'AUTOMATIZADO' ? Number(item.auto_atual) : Number(item.cad_atual);
                   const dif = radarModalidade === 'AUTOMATIZADO' ? Number(item.auto_diff) : Number(item.cad_diff);
-                  const pos = radarModalidade === 'AUTOMATIZADO' ? (item.pos_auto || idx + 1) : (item.pos_cad || idx + 1);
+                  const pos =
+                    radarOrdem === 'VALOR'
+                      ? (radarModalidade === 'AUTOMATIZADO' ? (item.pos_auto_valor || idx + 1) : (item.pos_cad_valor || idx + 1))
+                      : (radarModalidade === 'AUTOMATIZADO' ? (item.pos_auto || idx + 1) : (item.pos_cad || idx + 1));
                   const isVocacao = item.chave_cnpj.startsWith('61750246');
                   return (
                     <tr key={item.chave_cnpj} className={isVocacao ? 'bg-cyan-50/70 font-semibold' : ''}>
