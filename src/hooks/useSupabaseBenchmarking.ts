@@ -93,10 +93,12 @@ export function useSupabaseBenchmarking(selectedYears: number[] = [2025], select
           });
         });
 
-        // 3. Buscar doações de historico_detalhado com paginação completa (até 25.000 linhas por período)
+        // 3. Buscar doações de historico_detalhado com paginação completa (até 200.000 linhas por período)
         let query = supabase
           .from('historico_detalhado')
-          .select('*');
+          .select('*')
+          .order('ano_mes', { ascending: true })
+          .order('cnpj', { ascending: true });
 
         if (validAnoMesList.length > 0) {
           query = query.in('ano_mes', validAnoMesList);
@@ -107,7 +109,7 @@ export function useSupabaseBenchmarking(selectedYears: number[] = [2025], select
         const pageSize = 1000;
         let hasMore = true;
 
-        while (hasMore && page < 25) {
+        while (hasMore && page < 200) {
           const { data: pageData, error: pageErr } = await query.range(page * pageSize, (page + 1) * pageSize - 1);
           if (pageErr) {
             console.error('Erro na paginação de historico_detalhado:', pageErr);

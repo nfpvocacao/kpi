@@ -1,17 +1,18 @@
-import React, { useRef, useState, useMemo } from 'react';
-import { 
-  ResponsiveContainer, 
-  LineChart, 
-  Line, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
+import React, { useRef, useState, useMemo, useEffect } from 'react';
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
   Tooltip,
   LabelList
 } from 'recharts';
 import { Bot } from 'lucide-react';
 import { CopyChartButton } from './CopyChartButton';
 import { formatarMoeda } from '../data/mockDatabase';
+import { supabase } from '../lib/supabaseClient';
 
 // Nomes abreviados dos meses
 const NOMES_MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
@@ -57,17 +58,17 @@ const DADOS_MENSAIS_AUTOMATIZACAO: Record<number, Array<{
     { mes: 12, plenos: 6581, restritos: 826, total: 7407, cupons: 72391, creditos: 600121.39, retornoCupom: 8.29, retornoPleno: 91.19 }
   ],
   2027: [
-    { mes: 1, plenos: 6731, restritos: 826, total: 7557, cupons: 53848, creditos: 238685.46, retornoCupom: 4.43, retornoPleno: 35.46 },
-    { mes: 2, plenos: 6881, restritos: 826, total: 7707, cupons: 48167, creditos: 266650.17, retornoCupom: 5.54, retornoPleno: 38.75 },
+    { mes: 1, plenos: 6731, restritos: 826, total: 7557, cupons: 53848, creditos: 268521.14, retornoCupom: 4.43, retornoPleno: 35.46 },
+    { mes: 2, plenos: 6881, restritos: 826, total: 7707, cupons: 48167, creditos: 282335.47, retornoCupom: 5.54, retornoPleno: 38.75 },
     { mes: 3, plenos: 7031, restritos: 826, total: 7857, cupons: 49217, creditos: 238331.69, retornoCupom: 4.84, retornoPleno: 33.90 },
     { mes: 4, plenos: 8381, restritos: 826, total: 9207, cupons: 58667, creditos: 348830.49, retornoCupom: 5.95, retornoPleno: 41.62 },
-    { mes: 5, plenos: 8531, restritos: 826, total: 9357, cupons: 68248, creditos: 392674.72, retornoCupom: 5.75, retornoPleno: 46.03 },
-    { mes: 6, plenos: 8681, restritos: 826, total: 9507, cupons: 60767, creditos: 312626.05, retornoCupom: 5.14, retornoPleno: 36.01 },
-    { mes: 7, plenos: 8831, restritos: 826, total: 9657, cupons: 61817, creditos: 276591.69, retornoCupom: 4.47, retornoPleno: 31.32 },
+    { mes: 5, plenos: 8531, restritos: 826, total: 9357, cupons: 68248, creditos: 441759.05, retornoCupom: 5.75, retornoPleno: 46.03 },
+    { mes: 6, plenos: 8681, restritos: 826, total: 9507, cupons: 60767, creditos: 357286.92, retornoCupom: 5.14, retornoPleno: 36.01 },
+    { mes: 7, plenos: 8831, restritos: 826, total: 9657, cupons: 61817, creditos: 316104.79, retornoCupom: 4.47, retornoPleno: 31.32 },
     { mes: 8, plenos: 10181, restritos: 826, total: 11007, cupons: 81448, creditos: 351855.36, retornoCupom: 4.32, retornoPleno: 34.56 },
-    { mes: 9, plenos: 10331, restritos: 826, total: 11157, cupons: 82648, creditos: 360758.52, retornoCupom: 4.37, retornoPleno: 34.92 },
-    { mes: 10, plenos: 10481, restritos: 826, total: 11307, cupons: 83848, creditos: 341093.66, retornoCupom: 4.07, retornoPleno: 32.54 },
-    { mes: 11, plenos: 10631, restritos: 826, total: 11457, cupons: 106310, creditos: 494128.88, retornoCupom: 4.65, retornoPleno: 46.48 },
+    { mes: 9, plenos: 10331, restritos: 826, total: 11157, cupons: 82648, creditos: 405853.33, retornoCupom: 4.37, retornoPleno: 34.92 },
+    { mes: 10, plenos: 10481, restritos: 826, total: 11307, cupons: 83848, creditos: 383730.37, retornoCupom: 4.07, retornoPleno: 32.54 },
+    { mes: 11, plenos: 10631, restritos: 826, total: 11457, cupons: 106310, creditos: 553794.59, retornoCupom: 4.65, retornoPleno: 46.48 },
     { mes: 12, plenos: 10781, restritos: 826, total: 11607, cupons: 107810, creditos: 804370.41, retornoCupom: 7.46, retornoPleno: 74.61 }
   ]
 };
@@ -75,6 +76,47 @@ const DADOS_MENSAIS_AUTOMATIZACAO: Record<number, Array<{
 export const GraficoMensalCreditos: React.FC = () => {
   const chartRef = useRef<HTMLDivElement>(null);
   const [anoSelecionado, setAnoSelecionado] = useState<number>(2026);
+  const [dadosSupabase, setDadosSupabase] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  // Buscar dados do Supabase
+  useEffect(() => {
+    const fetchData = async () => {
+      setLoading(true);
+      try {
+        const { data, error } = await supabase
+          .from('nfp_projecao_trienal')
+          .select('mes, plenos, restritos, total, cupons, receita_automatizacao, retorno_cupom, retorno_pleno')
+          .eq('ano', anoSelecionado)
+          .not('mes', 'is', null)
+          .order('mes', { ascending: true });
+
+        if (error) throw error;
+
+        const mapped = (data || []).map(d => ({
+          mes: d.mes,
+          plenos: d.plenos,
+          restritos: d.restritos,
+          total: d.total,
+          cupons: d.cupons,
+          retornoCupom: d.retorno_cupom || 0,
+          retornoPleno: d.retorno_pleno || 0,
+          creditos: d.receita_automatizacao || 0,
+        }));
+
+        console.log('✅ Dados Supabase fetchados:', mapped);
+        setDadosSupabase(mapped);
+      } catch (err) {
+        console.error('❌ Erro ao buscar dados:', err);
+        console.log('Usando fallback para hardcoded');
+        setDadosSupabase([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchData();
+  }, [anoSelecionado]);
 
   // Formatar em milhares compacto (ex: 64k)
   const formatarK = (val: number | null | undefined) => {
@@ -84,13 +126,14 @@ export const GraficoMensalCreditos: React.FC = () => {
   };
 
   const dadosMes = useMemo(() => {
-    const raw = DADOS_MENSAIS_AUTOMATIZACAO[anoSelecionado] || [];
-    return raw.map(d => ({
+    const dados = dadosSupabase.length > 0 ? dadosSupabase : DADOS_MENSAIS_AUTOMATIZACAO[anoSelecionado] || [];
+    console.log(`Usando ${dados === dadosSupabase ? 'Supabase' : 'hardcoded'} para ano ${anoSelecionado}, ${dados.length} registros`);
+    return dados.map(d => ({
       ...d,
       mesLabel: NOMES_MESES[d.mes - 1],
       labelCredito: `R$ ${formatarK(d.creditos)}`,
     }));
-  }, [anoSelecionado]);
+  }, [dadosSupabase, anoSelecionado]);
 
   // Custom Label com Pill Badge acima da linha para NUNCA colidir com o traço
   const renderCustomLabel = (props: any) => {
@@ -207,13 +250,6 @@ export const GraficoMensalCreditos: React.FC = () => {
 
       {/* ÁREA CAPTURADA PELO BOTÃO COPIAR (chartRef) */}
       <div ref={chartRef} className="p-4 bg-white rounded-2xl">
-        {/* Título integrado na imagem copiada */}
-        <div className="mb-4">
-          <h3 className="text-lg font-bold text-[#002A3A]">
-            Evolução Mensal: Créditos Canal Automatização ({anoSelecionado})
-          </h3>
-        </div>
-
         {/* CONTAINER DO GRÁFICO: COM PADDING-LEFT EXATO PARA COMBINAR COM A TABELA */}
         <div className="w-full" style={{ paddingLeft: COL_LABEL_WIDTH }}>
           <div className="h-[340px] w-full">

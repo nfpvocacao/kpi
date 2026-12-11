@@ -1,7 +1,9 @@
 import os
 import re
 import glob
+import json
 import sqlite3
+import urllib.request
 import pandas as pd
 from urllib.parse import quote_plus
 from dotenv import load_dotenv
@@ -10,6 +12,26 @@ from sqlalchemy import create_engine
 load_dotenv()
 
 DB_NAME = "nfp_database.db"
+SUPABASE_URL = os.getenv('VITE_SUPABASE_URL', 'https://qodhmytsayifaduwgtwu.supabase.co')
+SUPABASE_KEY = os.getenv('VITE_SUPABASE_ANON_KEY', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFvZGhteXRzYXlpZmFkdXdndHd1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAwODgyMzAsImV4cCI6MjEwNTY2NDIzMH0.5iqQwlIhqeglanWcLgZZ7kS9IqMQv3_GirJNccLZEa8')
+
+def post_to_supabase(table, records, chunk_size=500):
+    if not records:
+        return
+    url = f"{SUPABASE_URL}/rest/v1/{table}"
+    headers = {
+        "apikey": SUPABASE_KEY,
+        "Authorization": f"Bearer {SUPABASE_KEY}",
+        "Content-Type": "application/json",
+        "Prefer": "resolution=merge-duplicates"
+    }
+    for i in range(0, len(records), chunk_size):
+        chunk = records[i:i+chunk_size]
+        data_json = json.dumps(chunk).encode('utf-8')
+        req = urllib.request.Request(url, data=data_json, headers=headers, method='POST')
+        with urllib.request.urlopen(req) as resp:
+            if resp.status not in (200, 201, 204):
+                raise RuntimeError(f"Erro Supabase ({table}): status {resp.status}")
 
 def get_db_connection():
     return sqlite3.connect(DB_NAME)
@@ -373,18 +395,15 @@ def import_annual_files(conn, nfp_dir):
                 area = str(row.get(' Tipo', row.get('Tipo', ''))).strip() # espaço antes do nome da coluna é comum
                 muni = str(row.get('Município', '')).strip()
                 status = str(row.get('Status', '')).strip()
-                entidades_data.append((row['cnpj_clean'], name, area, muni, status))
+                entidades_data.append({
+                    "cnpj": row['cnpj_clean'],
+                    "razao_social": name,
+                    "area_atuacao": area,
+                    "municipio": muni,
+                    "status": status
+                })
                 
-            cursor = conn.cursor()
-            cursor.executemany("""
-            INSERT INTO entidades (cnpj, razao_social, area_atuacao, municipio, status)
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(cnpj) DO UPDATE SET
-                razao_social = excluded.razao_social,
-                area_atuacao = excluded.area_atuacao,
-                municipio = excluded.municipio,
-                status = excluded.status
-            """, entidades_data)
+            post_to_supabase("entidades", entidades_data)
             
             # 2. Inserir Histórico Detalhado
             print(f"  Importando dados históricos de {file_name}...")
@@ -417,31 +436,21 @@ def import_annual_files(conn, nfp_dir):
                 d_cons_don = int(row.get(col_map['docs_cadastro_consumidor'], row.get('Docs Cadastrados Consumidor', 0)))
                 d_aut = int(row.get(col_map['docs_doacao_automatica'], row.get(' Docs Doação Automática', row.get('Docs Doação Automática', 0))))
                 
-                historico_data.append((
-                    cnpj, ano_mes, c_cons, c_ent, c_cons_don, c_aut,
-                    d_cons, d_ent, d_cons_don, d_aut
-                ))
+                historico_data.append({
+                    "cnpj": cnpj,
+                    "ano_mes": ano_mes,
+                    "cred_consumo_proprio": c_cons,
+                    "cred_cadastro_entidade": c_ent,
+                    "cred_cadastro_consumidor": c_cons_don,
+                    "cred_doacao_automatica": c_aut,
+                    "docs_consumo_proprio": d_cons,
+                    "docs_cadastro_entidade": d_ent,
+                    "docs_cadastro_consumidor": d_cons_don,
+                    "docs_doacao_automatica": d_aut
+                })
                 
-            cursor.executemany("""
-            INSERT INTO historico_detalhado (
-                cnpj, ano_mes, cred_consumo_proprio, cred_cadastro_entidade, 
-                cred_cadastro_consumidor, cred_doacao_automatica,
-                docs_consumo_proprio, docs_cadastro_entidade, 
-                docs_cadastro_consumidor, docs_doacao_automatica
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(cnpj, ano_mes) DO UPDATE SET
-                cred_consumo_proprio = excluded.cred_consumo_proprio,
-                cred_cadastro_entidade = excluded.cred_cadastro_entidade,
-                cred_cadastro_consumidor = excluded.cred_cadastro_consumidor,
-                cred_doacao_automatica = excluded.cred_doacao_automatica,
-                docs_consumo_proprio = excluded.docs_consumo_proprio,
-                docs_cadastro_entidade = excluded.docs_cadastro_entidade,
-                docs_cadastro_consumidor = excluded.docs_cadastro_consumidor,
-                docs_doacao_automatica = excluded.docs_doacao_automatica
-            """, historico_data)
-            
-            conn.commit()
-            print(f"  {file_name} importado. Total de linhas: {len(historico_data)}")
+            post_to_supabase("historico_detalhado", historico_data)
+            print(f"  {file_name} enviado ao Supabase. Total de linhas: {len(historico_data)}")
             
         except Exception as e:
             print(f"Erro ao importar {file_name}: {e}")

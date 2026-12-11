@@ -617,7 +617,7 @@ export const GraficoTrienalComparativo: React.FC = () => {
                     </div>
 
                     <div className="flex justify-between items-center gap-2 font-extrabold text-[#002A3A] border-t border-gray-200 pt-1.5">
-                      <span className="shrink-0">Receita Total (100%):</span>
+                      <span className="shrink-0 whitespace-nowrap">Receita Total (100%):</span>
                       <span className="whitespace-nowrap text-right">{formatarMoeda(anoData.receitaTotalReal)}</span>
                     </div>
 
