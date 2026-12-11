@@ -93,16 +93,29 @@ export function useSupabaseBenchmarking(selectedYears: number[] = [2025], select
           });
         });
 
-        // 3. Buscar doações agregadas via RPC rápida (1 única chamada no PostgreSQL)
-        const { data: rpcRows, error: rpcErr } = await supabase.rpc('get_benchmarking_ranking', {
-          p_ano_mes: validAnoMesList
-        });
+        // 3. Buscar doações agregadas via RPC rápida (paginando de 1000 em 1000)
+        const allRows: any[] = [];
+        let rpcPage = 0;
+        const rpcPageSize = 1000;
+        let rpcHasMore = true;
 
-        if (rpcErr) {
-          console.error('Erro na RPC get_benchmarking_ranking:', rpcErr);
+        while (rpcHasMore && rpcPage < 20) {
+          const { data: rpcRows, error: rpcErr } = await supabase
+            .rpc('get_benchmarking_ranking', { p_ano_mes: validAnoMesList })
+            .range(rpcPage * rpcPageSize, (rpcPage + 1) * rpcPageSize - 1);
+
+          if (rpcErr) {
+            console.error('Erro na RPC get_benchmarking_ranking:', rpcErr);
+            break;
+          }
+          if (rpcRows && rpcRows.length > 0) {
+            allRows.push(...rpcRows);
+            if (rpcRows.length < rpcPageSize) rpcHasMore = false;
+            rpcPage++;
+          } else {
+            rpcHasMore = false;
+          }
         }
-
-        const allRows: any[] = (rpcRows as any[]) || [];
 
         const totalsMap: Record<string, {
           credConsumoProprio: number;
